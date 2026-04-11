@@ -1,59 +1,123 @@
 <!DOCTYPE html>
 <html>
-
 <head>
-    <title>KonainGPT</title>
+    <title>DocIQ</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 </head>
-
 <body>
 
-    <div class="sidebar">
-        <div class="logo">KonainGPT</div>
-        <a href="/new" class="new-chat">+ New Chat</a>
+<div class="overlay" id="overlay" onclick="toggleSidebar()"></div>
 
-        <div class="history">
-            {% for chat in chats %}
-            <div class="history-row {% if chat.id == current_id %}active{% endif %}">
-                <a href="/?cid={{ chat.id }}">{{ chat.title }}</a>
-                <a href="{{ url_for('delete_chat', cid=chat.id) }}" onclick="return confirm('Delete this chat?')">
-                    🗑️
-                </a>
+<div class="sidebar" id="sidebar">
+    <div class="logo">🧠 DocIQ</div>
+    <a href="/new" class="new-chat">+ New chat</a>
+    <div class="hist-label">Recent</div>
+    <div class="history">
+        {% for chat in chats %}
+        <div class="history-row {% if chat.id == current_id %}active{% endif %}">
+            <a href="/?cid={{ chat.id }}">{{ chat.title }}</a>
+            <a href="{{ url_for('delete_chat', cid=chat.id) }}" onclick="return confirm('Delete?')">🗑</a>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+
+<div class="main">
+    <div class="topbar">
+        <button class="hamburger" onclick="toggleSidebar()">☰</button>
+        DocIQ
+        <span class="model-badge">llama-3.1-8b</span>
+    </div>
+
+    <div class="chat-area" id="chat-area">
+        {% for msg in messages %}
+        <div class="msg {{ msg.role }}">
+            <div class="avatar {% if msg.role == 'assistant' %}avatar-ai{% else %}avatar-user{% endif %}">
+                {% if msg.role == 'assistant' %}K{% else %}U{% endif %}
             </div>
-            {% endfor %}
+            <div class="bubble" {% if msg.role == 'assistant' %}data-markdown="{{ msg.content | e }}"{% endif %}>
+                {{ msg.content }}
+            </div>
         </div>
+        {% endfor %}
     </div>
 
-    <div class="main">
-        <div class="chat-area">
-            {% for msg in messages %}
-            <div class="bubble {{ msg.role }}">{{ msg.content }}</div>
-            {% endfor %}
-        </div>
-        {% if doc_status == "uploading" %}
-        <div class="doc-status uploading">
-            ⏳ Uploading & processing document…
-        </div>
+    {% if doc_status == "uploading" %}
+    <div class="doc-status uploading">⏳ Processing document...</div>
+    {% elif doc_status == "ready" %}
+    <div class="doc-status ready">✅ {{ doc_name }}</div>
+    {% elif doc_status == "error" %}
+    <div class="doc-status error">❌ {{ doc_error }}</div>
+    {% endif %}
 
-        {% elif doc_status == "ready" %}
-        <div class="doc-status ready">
-            ✅ Document loaded: <strong>{{ doc_name }}</strong>
-        </div>
-
-        {% elif doc_status == "error" %}
-        <div class="doc-status error">
-            ❌ Document upload failed. {{ doc_error }}
-        </div>
-        {% endif %}
-
-        <form class="input-bar" action="/chat" method="post" enctype="multipart/form-data">
-            <input type="hidden" name="conversation_id" value="{{ current_id }}">
-            <label class="attach">📎<input type="file" name="file" hidden></label>
-            <input type="text" name="query" placeholder="Message KonainGPT" required>
-            <button>➤</button>
-        </form>
+  <div id="file-pill" style="display:none;" class="file-pill">
+      <span class="file-icon">📄</span>
+      <span class="file-name" id="file-name-text"></span>
+      <span class="file-remove" onclick="removeFile()">✕</span>
+  </div>  
+  <div class="input-wrap">
+      <!-- File pill — Claude style -->
+      {% if doc_status == "ready" %}
+      <div class="file-pill">
+          <span class="file-icon">📄</span>
+          <span class="file-name">{{ doc_name }}</span>
+          <a href="/new" class="file-remove">✕</a>
+      </div>
+      {% elif doc_status == "uploading" %}
+      <div class="file-pill uploading">
+          <span class="file-icon">⏳</span>
+          <span class="file-name">Processing...</span>
+      </div>
+      {% endif %}
+  
+      <form class="input-box" action="/chat" method="post" enctype="multipart/form-data" id="chat-form">
+          <input type="hidden" name="conversation_id" value="{{ current_id }}">
+          <label class="attach" id="attach-label" title="Attach PDF">
+              📎<input type="file" name="file" hidden accept=".pdf" id="file-input">
+          </label>
+          <textarea name="query" id="query-input" placeholder="Message DocIQ..." rows="1" required></textarea>
+          <button type="submit">➤</button>
+      </form>
     </div>
+</div>
 
+<script>
+    document.querySelectorAll('.bubble[data-markdown]').forEach(el => {
+        el.innerHTML = marked.parse(el.getAttribute('data-markdown'));
+    });
+    const ca = document.getElementById('chat-area');
+    ca.scrollTop = ca.scrollHeight;
+    function toggleSidebar() {
+        document.getElementById('sidebar').classList.toggle('open');
+        document.getElementById('overlay').classList.toggle('open');
+    }
+    const textarea = document.getElementById('query-input');
+    textarea.addEventListener('input', function() {
+        this.style.height = 'auto';
+        this.style.height = this.scrollHeight + 'px';
+    });
+    textarea.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            document.getElementById('chat-form').submit();
+        }
+    });
+    document.getElementById('file-input').addEventListener('change', function() {
+        if (this.files.length > 0) {
+            const name = this.files[0].name;
+            document.getElementById('file-name-text').textContent = name;
+            document.getElementById('file-pill').style.display = 'flex';
+            document.getElementById('attach-label').style.color = '#6fcf97';
+        }
+    });
+    
+    function removeFile() {
+        document.getElementById('file-input').value = '';
+        document.getElementById('file-pill').style.display = 'none';
+        document.getElementById('attach-label').style.color = '#666';
+    }
+</script>
 </body>
-
 </html>
