@@ -1,7 +1,10 @@
 import sqlite3
 from datetime import datetime
 
-DB_NAME = "chat_history.db"
+import os
+
+# Sirf ye line change karo
+DB_NAME = "/data/chat_history.db"
 
 
 # ---------- DATABASE CONNECTION ----------
